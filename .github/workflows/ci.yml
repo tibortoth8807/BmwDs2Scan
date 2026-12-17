@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    name: build + test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build BmwDs2Scan.slnx -c Release
+      - run: dotnet test tests/BmwDs2Scan.Tests -c Release --no-build --logger "console;verbosity=normal"
+      - name: Command line against the demo car
+        run: |
+          dotnet run --project src/BmwDs2Scan.Cli -c Release --no-build -- scan --demo --chassis E39
+          dotnet run --project src/BmwDs2Scan.Cli -c Release --no-build -- faults SRS --demo
+
+  package:
+    name: packages (Windows with .prg support, Linux)
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Publish app and command line
+        shell: pwsh
+        run: |
+          foreach ($rid in 'win-x64', 'linux-x64') {
+            dotnet publish src/BmwDs2Scan.App -c Release -r $rid --self-contained -p:PublishSingleFile=true -o "out/BmwDs2Scan-$rid"
+            dotnet publish src/BmwDs2Scan.Cli -c Release -r $rid --self-contained -p:PublishSingleFile=true -o "out/BmwDs2Scan-$rid"
+            Copy-Item src/BmwDs2Scan.Core/Modules/modules.json, README.md, LICENSE "out/BmwDs2Scan-$rid/"
+          }
+          Copy-Item scripts/linux-setup.sh out/BmwDs2Scan-linux-x64/
+      - name: Windows .prg plug-in (EdiabasLib)
+        id: ediabas
+        continue-on-error: true # the app works without it (DS2 backend); the plug-in builds a third-party library
+        shell: pwsh
+        run: |
+          ./build/fetch-ediabaslib.ps1
+          dotnet publish src/BmwDs2Scan.Ediabas -c Release -o out/ediabas
+          Copy-Item out/ediabas/* out/BmwDs2Scan-win-x64/ -Exclude BmwDs2Scan.Core.dll, BmwDs2Scan.Core.pdb
+      - name: Report plug-in status
+        if: steps.ediabas.outcome != 'success'
+        run: echo "::warning::The EdiabasLib plug-in did not build; the Windows package contains the DS2 backend only."
+      - name: Zip
+        shell: pwsh
+        run: |
+          Compress-Archive out/BmwDs2Scan-win-x64/* BmwDs2Scan-win-x64.zip
+          Compress-Archive out/BmwDs2Scan-linux-x64/* BmwDs2Scan-linux-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: BmwDs2Scan-*.zip
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload ${{ github.event.release.tag_name }} BmwDs2Scan-win-x64.zip BmwDs2Scan-linux-x64.zip --clobber

@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/BmwDs2Scan.Core/BmwDs2Scan.Core.csproj" />
+    <Project Path="src/BmwDs2Scan.Cli/BmwDs2Scan.Cli.csproj" />
+    <Project Path="src/BmwDs2Scan.App/BmwDs2Scan.App.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/BmwDs2Scan.Tests/BmwDs2Scan.Tests.csproj" />
+  </Folder>
+</Solution>

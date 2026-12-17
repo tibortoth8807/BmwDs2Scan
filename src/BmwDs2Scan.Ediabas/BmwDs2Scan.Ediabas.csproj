@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Windows-only plug-in: decoded results through EdiabasLib (https://github.com/uholeschak/ediabaslib, GPL-3.0)
+    and the BMW module description files (.prg), which the user supplies.
+    EdiabasLib is not on NuGet; build/fetch-ediabaslib.ps1 (or .sh) clones the pinned version into external/.
+    The app loads this assembly at run time when it is present, so the rest builds and runs without it (and on Linux).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <EdiabasLibProject>$(MSBuildThisFileDirectory)..\..\external\ediabaslib\EdiabasLib\EdiabasLib\EdiabasLib.csproj</EdiabasLibProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\BmwDs2Scan.Core\BmwDs2Scan.Core.csproj" />
+    <ProjectReference Include="$(EdiabasLibProject)" />
+  </ItemGroup>
+  <Target Name="CheckEdiabasLib" BeforeTargets="ResolveProjectReferences">
+    <Error Condition="!Exists('$(EdiabasLibProject)')" Text="EdiabasLib not found. Run build/fetch-ediabaslib.ps1 (Windows) or build/fetch-ediabaslib.sh first." />
+  </Target>
+</Project>

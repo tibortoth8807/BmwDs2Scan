@@ -1,0 +1,18 @@
+{
+  "comment": "DS2 control modules of BMW models from about 1995-2003 (E36, E38, E39, E46, E52, E53, E83, E85). Addresses marked verified: false come from community sources and have not been checked on a car by this project; please report corrections. 'sgbd' is the EDIABAS group or variant file used by the .prg backend.",
+  "modules": [
+    { "address": "0x12", "name": "DME/DDE", "title": "Engine control (petrol DME or diesel DDE)", "sgbd": "D_MOTOR", "chassis": ["E36", "E38", "E39", "E46", "E53"], "verified": false },
+    { "address": "0x32", "name": "EGS", "title": "Automatic transmission", "sgbd": "D_EGS", "chassis": ["E38", "E39", "E46", "E53"], "verified": false },
+    { "address": "0x56", "name": "ABS/ASC/DSC", "title": "Brakes and traction control (MK20 and later)", "sgbd": "D_ABSKWP", "chassis": ["E38", "E39", "E46", "E53"], "verified": false },
+    { "address": "0x36", "name": "ABS MK4", "title": "Brakes (older MK4 unit)", "sgbd": "D_ABS", "chassis": ["E36", "E38", "E39"], "verified": false },
+    { "address": "0xA4", "name": "SRS", "title": "Airbag control (MRS)", "sgbd": "D_AIRBAG", "chassis": ["E36", "E38", "E39", "E46", "E53"], "verified": false },
+    { "address": "0x44", "name": "EWS", "title": "Immobiliser (EWS)", "sgbd": "D_EWS", "chassis": ["E36", "E38", "E39", "E46", "E53"], "verified": false },
+    { "address": "0x80", "name": "IKE/KOMBI", "title": "Instrument cluster", "sgbd": "D_KOMBI", "chassis": ["E36", "E38", "E39", "E46", "E53"], "verified": false },
+    { "address": "0x00", "name": "ZKE", "title": "Central body electronics (locks, windows)", "sgbd": "D_ZKE", "chassis": ["E36", "E38", "E39", "E46", "E53"], "verified": false },
+    { "address": "0x5B", "name": "IHKA", "title": "Automatic climate control", "sgbd": "D_KLIMA", "chassis": ["E38", "E39", "E46", "E53"], "verified": false },
+    { "address": "0x59", "name": "IHKR", "title": "Manual climate control", "sgbd": "D_KLIMA", "chassis": ["E36", "E39", "E46"], "verified": false },
+    { "address": "0x60", "name": "PDC", "title": "Park distance control", "sgbd": "D_PDC", "chassis": ["E38", "E39", "E46", "E53"], "verified": false },
+    { "address": "0xD0", "name": "LCM", "title": "Light control module", "sgbd": "D_LM", "chassis": ["E38", "E39", "E53"], "verified": false },
+    { "address": "0xCD", "name": "OBC", "title": "On-board computer (older clusters)", "sgbd": "D_BC", "chassis": ["E36"], "verified": false }
+  ]
+}

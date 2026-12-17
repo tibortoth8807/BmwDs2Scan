@@ -1,0 +1,12 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <Version>0.1.0</Version>
+    <Authors>Tibor Tóth</Authors>
+    <Product>BmwDs2Scan</Product>
+    <Description>Unofficial open-source diagnostics for older BMW models (DS2 protocol over K-line). Not affiliated with BMW AG.</Description>
+  </PropertyGroup>
+</Project>
