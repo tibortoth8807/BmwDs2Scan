@@ -20,11 +20,11 @@ public sealed partial class Ds2Backend(Ds2Client client) : IDiagnosticBackend
     public Ds2Client Client { get; } = client;
     public string Name => $"DS2 ({Client.Line.Name})";
 
-    public Task<ScanResult> ProbeAsync(ModuleDefinition module, CancellationToken ct) => Task.Run(() =>
+    public async Task<ScanResult> ProbeAsync(ModuleDefinition module, CancellationToken ct)
     {
         try
         {
-            var r = Client.Exchange(module.Address, Identify);
+            var r = await Client.ExchangeAsync(module.Address, [Identify], ct);
             return r.IsOk
                 ? new ScanResult(module, ModuleState.Answered, Summary(r.Data))
                 : new ScanResult(module, ModuleState.Error, $"answered {r.Status}");
@@ -37,33 +37,31 @@ public sealed partial class Ds2Backend(Ds2Client client) : IDiagnosticBackend
         {
             return new ScanResult(module, ModuleState.Error, e.Message);
         }
-    }, ct);
+    }
 
-    public Task<IdentResult> IdentAsync(ModuleDefinition module, CancellationToken ct) => Task.Run(() =>
+    public async Task<IdentResult> IdentAsync(ModuleDefinition module, CancellationToken ct)
     {
-        var r = Ensure(Client.Exchange(module.Address, Identify), module, "identification");
+        var r = Ensure(await Client.ExchangeAsync(module.Address, [Identify], ct), module, "identification");
         var fields = new List<ResultField>();
         var part = PartNumber(r.Data);
         if (part is not null) fields.Add(new("Part number (guessed from the answer)", part));
         fields.Add(new("Answer as text", Printable(r.Data)));
         fields.Add(new("Answer length", $"{r.Data.Length} bytes"));
         return new IdentResult(module, fields, Ds2Frame.Hex(r.Data));
-    }, ct);
+    }
 
-    public Task<FaultReport> ReadFaultsAsync(ModuleDefinition module, CancellationToken ct) => Task.Run(() =>
+    public async Task<FaultReport> ReadFaultsAsync(ModuleDefinition module, CancellationToken ct)
     {
-        var r = Ensure(Client.Exchange(module.Address, ReadFaultMemory), module, "fault memory");
+        var r = Ensure(await Client.ExchangeAsync(module.Address, [ReadFaultMemory], ct), module, "fault memory");
         var empty = r.Data.Length == 0 || r.Data.All(b => b == 0);
         var note = empty
             ? "The module returned no fault data."
             : "Raw fault memory. Its layout is different for each module; load the module's .prg file (EDIABAS backend) for codes and texts.";
         return new FaultReport(module, [], false, Ds2Frame.Hex(r.Data), note);
-    }, ct);
+    }
 
-    public Task ClearFaultsAsync(ModuleDefinition module, CancellationToken ct) => Task.Run(() =>
-    {
-        Ensure(Client.Exchange(module.Address, ClearFaultMemory), module, "clearing the fault memory");
-    }, ct);
+    public async Task ClearFaultsAsync(ModuleDefinition module, CancellationToken ct) =>
+        Ensure(await Client.ExchangeAsync(module.Address, [ClearFaultMemory], ct), module, "clearing the fault memory");
 
     public void Dispose() => Client.Line.Dispose();
 

@@ -204,11 +204,9 @@ public sealed class MainWindow : Window
         await Exclusive(async () =>
         {
             Disconnect();
-            var result = await Task.Run(() =>
-            {
-                using var line = new SerialKLine(port);
-                return AdapterProbe.Run(line);
-            });
+            ProbeResult result;
+            using (var line = new SerialKLine(port))
+                result = await AdapterProbe.RunAsync(line);
             AppendLog($"adapter test: sent {result.Sent} / received {result.Received}");
             Status($"{result.Kind}: {result.Explanation}");
         });
@@ -235,17 +233,14 @@ public sealed class MainWindow : Window
     private async Task IdentAsync(ModuleDefinition m)
     {
         var r = await Backend().IdentAsync(m, CancellationToken.None);
-        var sb = new StringBuilder();
-        foreach (var f in r.Fields) sb.AppendLine($"{f.Name}: {f.Value}");
-        if (r.Raw is not null) sb.AppendLine().AppendLine($"Raw answer: {r.Raw}");
-        _ident.Text = sb.ToString();
+        _ident.Text = ReportText.Ident(r);
         Status($"{m.Name}: identification read.");
     }
 
     private async Task ReadFaultsAsync(ModuleDefinition m)
     {
         var r = await Backend().ReadFaultsAsync(m, CancellationToken.None);
-        _faults.Text = FormatFaults(r);
+        _faults.Text = ReportText.Faults(r);
         Status(r.Decoded ? $"{m.Name}: {r.Faults.Count} fault(s)." : $"{m.Name}: fault memory read (raw).");
     }
 
@@ -259,23 +254,6 @@ public sealed class MainWindow : Window
         await Backend().ClearFaultsAsync(m, CancellationToken.None);
         Status($"{m.Name}: fault memory cleared. Reading it again…");
         await ReadFaultsAsync(m);
-    }
-
-    internal static string FormatFaults(FaultReport r)
-    {
-        var sb = new StringBuilder();
-        if (r.Faults.Count > 0)
-        {
-            foreach (var f in r.Faults)
-            {
-                sb.AppendLine($"{f.Code}  {f.Text}");
-                foreach (var d in f.Details) sb.AppendLine($"        {d.Name}: {d.Value}");
-                sb.AppendLine();
-            }
-        }
-        if (r.Raw is not null) sb.AppendLine($"Raw fault memory: {r.Raw}");
-        if (r.Note is not null) sb.AppendLine().AppendLine(r.Note);
-        return sb.ToString();
     }
 
     private async Task RunOnSelectedAsync(Func<ModuleDefinition, Task> action)

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+  <!-- The browser version: same DS2 core, demo car everywhere, a real cable through Web Serial (Chrome/Edge). -->
+  <PropertyGroup>
+    <!-- the module list is read with System.Text.Json; keep reflection-based (de)serialisation and the core intact when trimming -->
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <TrimmerRootAssembly Include="BmwDs2Scan.Core" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.*" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.*" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\BmwDs2Scan.Core\BmwDs2Scan.Core.csproj" />
+  </ItemGroup>
+</Project>

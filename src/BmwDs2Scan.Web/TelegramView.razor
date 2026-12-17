@@ -1,0 +1,32 @@
+@* One DS2 telegram drawn byte by byte, each byte labelled with its role. *@
+<div class="tg">
+    <span class="tg-title">@Title</span>
+    @if (string.IsNullOrEmpty(Hex))
+    {
+        <span class="tg-none">@(IsAnswer ? "no answer yet" : "nothing sent yet")</span>
+    }
+    else
+    {
+        var bytes = Hex.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        <ol class="tg-bytes">
+            @for (var i = 0; i < bytes.Length; i++)
+            {
+                var role = Role(i, bytes.Length);
+                <li class="b @role.Css"><span class="v">@bytes[i]</span><span class="r">@role.Label</span></li>
+            }
+        </ol>
+    }
+</div>
+
+@code {
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public string? Hex { get; set; }
+    [Parameter] public bool IsAnswer { get; set; }
+
+    private (string Css, string Label) Role(int i, int count) =>
+        i == 0 ? ("addr", "address")
+        : i == 1 ? ("len", "length")
+        : i == count - 1 ? ("sum", "XOR")
+        : IsAnswer && i == 2 ? ("stat", "status")
+        : ("data", i == 2 ? "command" : "data");
+}

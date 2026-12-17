@@ -60,10 +60,10 @@ public class Ds2ClientTests
     }
 
     [TestMethod]
-    public void EchoIsDroppedAndTheAnswerParsed()
+    public async Task EchoIsDroppedAndTheAnswerParsed()
     {
         var (client, _, trace) = Setup();
-        var r = client.Exchange(0x12, 0x00);
+        var r = await client.ExchangeAsync(0x12, 0x00);
         Assert.AreEqual(Ds2Status.Ok, r.Status);
         Assert.AreEqual("7500001", System.Text.Encoding.ASCII.GetString(r.Data, 0, 7));
         Assert.AreEqual("→ 12 04 00 16", trace[0]);
@@ -71,62 +71,62 @@ public class Ds2ClientTests
     }
 
     [TestMethod]
-    public void AnAbsentModuleTimesOutWithoutRetries()
+    public async Task AnAbsentModuleTimesOutWithoutRetries()
     {
         var (client, line, _) = Setup();
-        Assert.ThrowsException<Ds2TimeoutException>(() => client.Exchange(0x60, 0x00));
+        await Assert.ThrowsExceptionAsync<Ds2TimeoutException>(() => client.ExchangeAsync(0x60, 0x00));
         Assert.AreEqual(1, line.Requests.Count, "no point asking a missing module again");
     }
 
     [TestMethod]
-    public void ACorruptAnswerIsRetried()
+    public async Task ACorruptAnswerIsRetried()
     {
         var (client, line, trace) = Setup();
         line.CorruptNext = 1;
-        Assert.IsTrue(client.Exchange(0x12, 0x00).IsOk);
+        Assert.IsTrue((await client.ExchangeAsync(0x12, 0x00)).IsOk);
         Assert.AreEqual(2, line.Requests.Count);
         Assert.IsTrue(trace.Any(t => t.Contains("Checksum error") && t.Contains("retrying")));
     }
 
     [TestMethod]
-    public void ACutOffAnswerIsRetried()
+    public async Task ACutOffAnswerIsRetried()
     {
         var (client, line, _) = Setup();
         line.TruncateNextTo = 5;
-        Assert.IsTrue(client.Exchange(0x12, 0x00).IsOk);
+        Assert.IsTrue((await client.ExchangeAsync(0x12, 0x00)).IsOk);
         Assert.AreEqual(2, line.Requests.Count);
     }
 
     [TestMethod]
-    public void BusyIsRetriedThenGivenUp()
+    public async Task BusyIsRetriedThenGivenUp()
     {
         var (client, line, _) = Setup();
         line.BusyNext = 1;
-        Assert.IsTrue(client.Exchange(0x12, 0x00).IsOk);
+        Assert.IsTrue((await client.ExchangeAsync(0x12, 0x00)).IsOk);
 
         line.BusyNext = 10;
-        var e = Assert.ThrowsException<Ds2Exception>(() => client.Exchange(0x12, 0x00));
+        var e = await Assert.ThrowsExceptionAsync<Ds2Exception>(() => client.ExchangeAsync(0x12, 0x00));
         StringAssert.Contains(e.Message, "busy");
     }
 
     [TestMethod]
-    public void AdaptersWithoutEchoWorkInEchoModeNone()
+    public async Task AdaptersWithoutEchoWorkInEchoModeNone()
     {
         var (client, _, _) = Setup(echo: false, Fast with { Echo = EchoMode.None });
-        Assert.IsTrue(client.Exchange(0xA4, 0x00).IsOk);
+        Assert.IsTrue((await client.ExchangeAsync(0xA4, 0x00)).IsOk);
     }
 
     [TestMethod]
-    public void ExpectingAnEchoThatDoesNotComeIsReported()
+    public async Task ExpectingAnEchoThatDoesNotComeIsReported()
     {
         var (client, _, _) = Setup(echo: false);
-        Assert.ThrowsException<Ds2Exception>(() => client.Exchange(0xA4, 0x00));
+        await Assert.ThrowsExceptionAsync<Ds2Exception>(() => client.ExchangeAsync(0xA4, 0x00));
     }
 
     [TestMethod]
-    public void AdapterProbeRecognisesAPlainKLineAdapter()
+    public async Task AdapterProbeRecognisesAPlainKLineAdapter()
     {
-        Assert.AreEqual(AdapterKind.PlainKLineWithEcho, AdapterProbe.Run(SimulatedKLine.DemoE39()).Kind);
-        Assert.AreEqual(AdapterKind.NoEcho, AdapterProbe.Run(new SimulatedKLine([], echo: false)).Kind);
+        Assert.AreEqual(AdapterKind.PlainKLineWithEcho, (await AdapterProbe.RunAsync(SimulatedKLine.DemoE39())).Kind);
+        Assert.AreEqual(AdapterKind.NoEcho, (await AdapterProbe.RunAsync(new SimulatedKLine([], echo: false))).Kind);
     }
 }

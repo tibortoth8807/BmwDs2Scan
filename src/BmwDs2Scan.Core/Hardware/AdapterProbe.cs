@@ -23,13 +23,21 @@ public static class AdapterProbe
     /// <summary>Not used by any DS2 module in the module list.</summary>
     public const byte UnusedAddress = 0xEF;
 
-    public static ProbeResult Run(IKLine line)
+    public static async Task<ProbeResult> RunAsync(IKLine line, CancellationToken ct = default)
     {
         var request = Ds2Frame.Build(UnusedAddress, [0x00]);
         line.DiscardInput();
-        line.Write(request);
+        await line.WriteAsync(request, ct);
         var buffer = new byte[64];
-        var n = line.Read(buffer, TimeSpan.FromMilliseconds(500));
+        var n = 0;
+        var timeout = TimeSpan.FromMilliseconds(500);
+        while (n < buffer.Length)
+        {
+            var got = await line.ReadAsync(buffer.AsMemory(n), timeout, ct);
+            if (got == 0) break;
+            n += got;
+            timeout = TimeSpan.FromMilliseconds(100);
+        }
         var received = buffer.AsSpan(0, n).ToArray();
         var sent = Ds2Frame.Hex(request);
         var got = Ds2Frame.Hex(received);

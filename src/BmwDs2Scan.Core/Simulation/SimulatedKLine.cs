@@ -49,7 +49,15 @@ public sealed class SimulatedKLine(IEnumerable<SimulatedModule> modules, bool ec
     /// <summary>The next answer is cut after this many bytes (0 = off).</summary>
     public int TruncateNextTo { get; set; }
 
-    public void Write(ReadOnlySpan<byte> data)
+    public ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken ct)
+    {
+        Write(data.Span);
+        return ValueTask.CompletedTask;
+    }
+
+    public ValueTask<int> ReadAsync(Memory<byte> buffer, TimeSpan timeout, CancellationToken ct) => new(Read(buffer.Span));
+
+    private void Write(ReadOnlySpan<byte> data)
     {
         var bytes = data.ToArray();
         lock (_gate)
@@ -69,7 +77,7 @@ public sealed class SimulatedKLine(IEnumerable<SimulatedModule> modules, bool ec
         }
     }
 
-    public int Read(Span<byte> buffer, TimeSpan timeout)
+    private int Read(Span<byte> buffer)
     {
         lock (_gate)
         {

@@ -24,12 +24,12 @@ public sealed record Ds2Options
 }
 
 /// <summary>
-/// Sends one request and reads one answer at a time. Single-threaded on purpose: the K-line is one shared wire.
+/// Sends one request and reads one answer at a time. Serialised on purpose: the K-line is one shared wire.
 /// Every byte on the line is reported to <see cref="Trace"/> so the log shows exactly what happened.
 /// </summary>
 public sealed class Ds2Client(IKLine line, Ds2Options? options = null)
 {
-    private readonly object _gate = new();
+    private readonly SemaphoreSlim _gate = new(1, 1);
     private long _lastActivity;
 
     public Ds2Options Options { get; } = options ?? new Ds2Options();
@@ -38,19 +38,20 @@ public sealed class Ds2Client(IKLine line, Ds2Options? options = null)
     /// <summary>Line traffic: "→ 12 04 00 16", "← 12 0C A0 …", and problems.</summary>
     public event Action<string>? Trace;
 
-    public Ds2Response Exchange(byte address, params byte[] payload)
+    public async Task<Ds2Response> ExchangeAsync(byte address, byte[] payload, CancellationToken ct = default)
     {
-        lock (_gate)
+        await _gate.WaitAsync(ct);
+        try
         {
             Ds2Exception? last = null;
             for (var attempt = 0; attempt <= Options.Retries; attempt++)
             {
                 try
                 {
-                    var response = ExchangeOnce(address, payload);
+                    var response = await ExchangeOnceAsync(address, payload, ct);
                     if (response.Status != Ds2Status.Busy) return response;
                     last = new Ds2Exception($"Module 0x{address:X2} stayed busy.");
-                    Thread.Sleep(Options.AnswerTimeout);
+                    await Task.Delay(Options.AnswerTimeout, ct);
                 }
                 catch (Ds2TimeoutException)
                 {
@@ -60,26 +61,33 @@ public sealed class Ds2Client(IKLine line, Ds2Options? options = null)
                 {
                     last = e;
                     Trace?.Invoke($"! {e.Message}{(attempt < Options.Retries ? ", retrying" : "")}");
-                    Thread.Sleep(Options.AnswerTimeout);
+                    await Task.Delay(Options.AnswerTimeout, ct);
                     Line.DiscardInput();
                 }
             }
             throw last!;
         }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
-    private Ds2Response ExchangeOnce(byte address, byte[] payload)
+    /// <summary>Convenience overload: <c>ExchangeAsync(0x12, 0x00)</c>.</summary>
+    public Task<Ds2Response> ExchangeAsync(byte address, params byte[] payload) => ExchangeAsync(address, payload, CancellationToken.None);
+
+    private async Task<Ds2Response> ExchangeOnceAsync(byte address, byte[] payload, CancellationToken ct)
     {
-        WaitForGap();
+        await WaitForGapAsync(ct);
         var request = Ds2Frame.Build(address, payload);
         Line.DiscardInput();
         Trace?.Invoke("→ " + Ds2Frame.Hex(request));
-        Line.Write(request);
+        await Line.WriteAsync(request, ct);
 
         if (Options.Echo == EchoMode.Expect)
         {
             var echo = new byte[request.Length];
-            var n = ReadExactly(echo, Options.AnswerTimeout);
+            var n = await ReadExactlyAsync(echo, Options.AnswerTimeout, ct);
             if (n < echo.Length)
                 throw new Ds2Exception(n == 0
                     ? "No echo from the adapter: is it powered (ignition on, OBD pin 16) and is it a plain K-line adapter?"
@@ -89,7 +97,7 @@ public sealed class Ds2Client(IKLine line, Ds2Options? options = null)
         }
 
         var header = new byte[2];
-        var got = ReadExactly(header, Options.AnswerTimeout);
+        var got = await ReadExactlyAsync(header, Options.AnswerTimeout, ct);
         if (got == 0) throw new Ds2TimeoutException($"No answer from module 0x{address:X2}.");
         if (got < 2) throw new Ds2Exception("Answer cut off after one byte.");
         if (header[0] != address) throw new Ds2Exception($"Answer from 0x{header[0]:X2}, expected 0x{address:X2}.");
@@ -98,7 +106,7 @@ public sealed class Ds2Client(IKLine line, Ds2Options? options = null)
 
         var frame = new byte[length];
         header.CopyTo(frame, 0);
-        var rest = ReadExactly(frame.AsSpan(2), Options.ByteTimeout);
+        var rest = await ReadExactlyAsync(frame.AsMemory(2), Options.ByteTimeout, ct);
         if (rest < length - 2) throw new Ds2Exception($"Answer cut off: {2 + rest} of {length} bytes: {Ds2Frame.Hex(frame.AsSpan(0, 2 + rest))}");
         Trace?.Invoke("← " + Ds2Frame.Hex(frame));
         _lastActivity = Stopwatch.GetTimestamp();
@@ -107,13 +115,13 @@ public sealed class Ds2Client(IKLine line, Ds2Options? options = null)
     }
 
     /// <summary>Reads until the buffer is full; <paramref name="firstByte"/> is the wait for the first byte, then <see cref="Ds2Options.ByteTimeout"/> between bytes.</summary>
-    private int ReadExactly(Span<byte> buffer, TimeSpan firstByte)
+    private async Task<int> ReadExactlyAsync(Memory<byte> buffer, TimeSpan firstByte, CancellationToken ct)
     {
         var total = 0;
         var timeout = firstByte;
         while (total < buffer.Length)
         {
-            var n = Line.Read(buffer[total..], timeout);
+            var n = await Line.ReadAsync(buffer[total..], timeout, ct);
             if (n == 0) break;
             total += n;
             timeout = Options.ByteTimeout;
@@ -121,10 +129,10 @@ public sealed class Ds2Client(IKLine line, Ds2Options? options = null)
         return total;
     }
 
-    private void WaitForGap()
+    private async Task WaitForGapAsync(CancellationToken ct)
     {
         if (_lastActivity == 0) return;
         var since = Stopwatch.GetElapsedTime(_lastActivity);
-        if (since < Options.Gap) Thread.Sleep(Options.Gap - since);
+        if (since < Options.Gap) await Task.Delay(Options.Gap - since, ct);
     }
 }

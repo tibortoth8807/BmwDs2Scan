@@ -94,11 +94,11 @@ public class Ds2BackendTests
     }
 
     [TestMethod]
-    public void UnknownCommandsAreRejectedByTheModule()
+    public async Task UnknownCommandsAreRejectedByTheModule()
     {
         var car = new SimulatedKLine([new SimulatedModule(0x12, [0x31], [])]);
         var client = new Ds2Client(car, new Ds2Options { AnswerTimeout = TimeSpan.FromMilliseconds(5), ByteTimeout = TimeSpan.FromMilliseconds(5), Gap = TimeSpan.Zero });
-        Assert.AreEqual(Ds2Status.Rejected, client.Exchange(0x12, 0x99).Status);
+        Assert.AreEqual(Ds2Status.Rejected, (await client.ExchangeAsync(0x12, 0x99)).Status);
     }
 
     [TestMethod]

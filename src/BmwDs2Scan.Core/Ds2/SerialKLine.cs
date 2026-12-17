@@ -30,9 +30,17 @@ public sealed class SerialKLine : IKLine
 
     public static string[] AvailablePorts() => SerialPort.GetPortNames().Order(StringComparer.Ordinal).ToArray();
 
-    public void Write(ReadOnlySpan<byte> data) => _port.Write(data.ToArray(), 0, data.Length);
+    public ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken ct)
+    {
+        _port.Write(data.ToArray(), 0, data.Length);
+        return ValueTask.CompletedTask;
+    }
 
-    public int Read(Span<byte> buffer, TimeSpan timeout)
+    /// <summary>SerialPort's own async reads ignore timeouts on some platforms, so the blocking read runs on the thread pool.</summary>
+    public ValueTask<int> ReadAsync(Memory<byte> buffer, TimeSpan timeout, CancellationToken ct) =>
+        new(Task.Run(() => Read(buffer.Span, timeout), ct));
+
+    private int Read(Span<byte> buffer, TimeSpan timeout)
     {
         var watch = Stopwatch.StartNew();
         var total = 0;

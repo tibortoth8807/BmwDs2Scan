@@ -60,7 +60,7 @@ try
         {
             var port = Option("--port") ?? throw new ArgumentException("--port is required.");
             using var line = new SerialKLine(port);
-            var r = AdapterProbe.Run(line);
+            var r = await AdapterProbe.RunAsync(line);
             Console.WriteLine($"{r.Kind}\n{r.Explanation}\nsent:     {r.Sent}\nreceived: {r.Received}");
             return r.Kind == AdapterKind.PlainKLineWithEcho ? 0 : 1;
         }

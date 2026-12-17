@@ -9,11 +9,14 @@ including the common "BMW Scanner 1.4" box.
 
 [![CI](https://github.com/tibortoth8807/BmwDs2Scan/actions/workflows/ci.yml/badge.svg)](https://github.com/tibortoth8807/BmwDs2Scan/actions/workflows/ci.yml)
 
+**[Open it in the browser →](https://tibortoth8807.github.io/BmwDs2Scan/)** Try the demo car in any browser, or
+connect a real K-line cable in Chrome or Edge on a computer. Nothing to install apart from the cable's driver.
+
 ## What it does
 
 | | DS2 backend | EDIABAS .prg backend |
 |---|---|---|
-| Runs on | Windows, Linux | Windows |
+| Runs on | Windows, Linux, and in the browser (Chrome/Edge) | Windows |
 | Needs | a K-line cable | a K-line cable and BMW's module description files (.prg), which you supply |
 | Find which modules are fitted (scan) | ✔ | ✔ |
 | Identification (part number, versions) | ✔ raw, part number recognised | ✔ decoded |
@@ -60,6 +63,18 @@ bmwds2scan-cli faults DME --port COM3 --trace      # --trace prints every byte o
 bmwds2scan-cli faults DME --port COM3 --backend ediabas --ecu C:\EDIABAS\Ecu
 ```
 
+## In the browser
+
+The web version is the same C# DS2 core compiled to WebAssembly (Blazor) and served from GitHub Pages. It talks to
+the cable through the browser's **Web Serial API**: the browser shows a port picker, and only the port you choose is
+opened. Web Serial exists in Chrome and Edge on Windows, Linux and macOS; Firefox and Safari can only run the demo
+car. The cable's operating-system driver is needed exactly as for the desktop app (below). The .prg backend is not
+available in the browser.
+
+The **demo car** is not an emulated serial port. The program sends its DS2 telegrams to a made-up E39 inside the
+program that echoes like a real cable and answers like real modules (with invented part numbers and faults), so
+everything except the physical port runs as it would in a car. The automated tests use the same simulated car.
+
 ## The adapter
 
 Any FTDI-based "INPA / K+DCAN" style cable that passes the K-line through should work. For older E-series cars the
@@ -97,6 +112,7 @@ documentation and are marked `verified: false` until someone confirms them on a 
 dotnet build BmwDs2Scan.slnx
 dotnet test tests/BmwDs2Scan.Tests
 dotnet run --project src/BmwDs2Scan.App
+dotnet run --project src/BmwDs2Scan.Web    # browser version on http://localhost:5xxx
 # Windows .prg plug-in:
 ./build/fetch-ediabaslib.ps1
 dotnet build src/BmwDs2Scan.Ediabas
@@ -106,6 +122,7 @@ dotnet build src/BmwDs2Scan.Ediabas
 src/BmwDs2Scan.Core      DS2 telegrams and client, serial K-line, adapter test, module list, backends, simulated car
 src/BmwDs2Scan.Ediabas   Windows plug-in: EdiabasLib + your .prg files (loaded at run time if present)
 src/BmwDs2Scan.App       desktop app (Avalonia: Windows and Linux)
+src/BmwDs2Scan.Web       browser version (Blazor WebAssembly + Web Serial), deployed to GitHub Pages
 src/BmwDs2Scan.Cli       command line
 tests/                   tests against the simulated car
 ```

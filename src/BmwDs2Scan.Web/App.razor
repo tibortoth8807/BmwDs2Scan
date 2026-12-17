@@ -1,0 +1,288 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<PageTitle>BmwDs2Scan – diagnostics for older BMWs in the browser</PageTitle>
+
+<header class="masthead">
+    <div>
+        <h1>BmwDs2Scan</h1>
+        <p class="lede">Diagnostics for older BMWs (E36, E38, E39, E46, E53…) over the K-line, right in the browser.</p>
+    </div>
+    <p class="unofficial">Unofficial open-source project. Not affiliated with BMW AG.</p>
+</header>
+
+<section class="connect">
+    @if (_backend is null)
+    {
+        <button class="primary" @onclick="StartDemoAsync" disabled="@_busy">Try the demo car</button>
+        <button @onclick="ConnectCableAsync" disabled="@(_busy || !_serialSupported)">Connect a K-line cable</button>
+        <p class="hint">
+            @if (_serialSupported)
+            {
+                <span>For a real car: ignition on, engine off, cable in the OBD socket, then choose its port. The cable's driver must be installed (see the <a href="https://github.com/tibortoth8807/BmwDs2Scan#the-adapter">README</a>).</span>
+            }
+            else
+            {
+                <span>A real cable needs Chrome or Edge on a computer (Web Serial). The demo car works in any browser.</span>
+            }
+        </p>
+    }
+    else
+    {
+        <span class="connected"><span class="dot"></span>@_backend.Name</span>
+        @if (_line is not null)
+        {
+            <button @onclick="TestAdapterAsync" disabled="@_busy">Test adapter</button>
+        }
+        <button @onclick="DisconnectAsync" disabled="@_busy">Disconnect</button>
+    }
+    <label class="chassis">
+        Chassis
+        <select @bind="_chassis">
+            @foreach (var c in ChassisCodes)
+            {
+                <option value="@c">@c</option>
+            }
+        </select>
+    </label>
+</section>
+
+<p class="status" role="status">@_status</p>
+
+<div class="workspace">
+    <section class="modules" aria-label="Modules">
+        <div class="panel-head">
+            <h2>Modules</h2>
+            <button @onclick="ScanAsync" disabled="@(_backend is null || _busy)">Scan</button>
+        </div>
+        <ul>
+            @foreach (var m in Modules)
+            {
+                var scan = _scan.GetValueOrDefault(m.Address);
+                <li class="@RowClass(m, scan)" @onclick="() => Select(m)" tabindex="0" @onkeydown="e => OnRowKey(e, m)">
+                    <span class="mark" title="@(scan?.State.ToString() ?? "not scanned")"></span>
+                    <span class="name">@m.Name</span>
+                    <span class="addr">@m.AddressText</span>
+                    <span class="what">@(scan?.Message ?? m.Title)</span>
+                </li>
+            }
+        </ul>
+    </section>
+
+    <section class="detail" aria-label="Selected module">
+        @if (_selected is null)
+        {
+            <div class="empty">
+                <h2>Pick a module</h2>
+                <p>Connect (or start the demo), press <strong>Scan</strong>, then choose a module that answered.</p>
+            </div>
+        }
+        else
+        {
+            <div class="panel-head">
+                <h2>@_selected.Name <small>@_selected.Title · @_selected.AddressText</small></h2>
+            </div>
+            @if (!_selected.Verified)
+            {
+                <p class="note">The address of this module comes from community sources and has not been confirmed on a car yet.</p>
+            }
+            <div class="actions">
+                <button @onclick="IdentAsync" disabled="@(_backend is null || _busy)">Read identification</button>
+                <button @onclick="FaultsAsync" disabled="@(_backend is null || _busy)">Read fault memory</button>
+                <button class="danger" @onclick="ClearAsync" disabled="@(_backend is null || _busy)">Clear fault memory…</button>
+            </div>
+            <nav class="tabs">
+                @foreach (var t in Tabs)
+                {
+                    <button class="@(t == _tab ? "tab on" : "tab")" @onclick="() => _tab = t">@t</button>
+                }
+            </nav>
+            <pre class="output">@(_tab switch { "Identification" => _identText, "Fault memory" => _faultText, _ => _log.ToString() })</pre>
+        }
+
+        <div class="telegram" aria-label="Last telegrams on the line">
+            <h3>On the wire</h3>
+            <TelegramView Title="Request" Hex="@_lastRequest" IsAnswer="false" />
+            <TelegramView Title="Answer" Hex="@_lastAnswer" IsAnswer="true" />
+        </div>
+    </section>
+</div>
+
+<footer>
+    <p>Reading is safe; clearing faults changes the module and repairs nothing. An airbag light that stays on means the
+        system may not work: have it checked. Use at your own risk. Source and desktop app (Windows, Linux):
+        <a href="https://github.com/tibortoth8807/BmwDs2Scan">github.com/tibortoth8807/BmwDs2Scan</a>.</p>
+</footer>
+
+@code {
+    private static readonly string[] ChassisCodes = ["All", "E36", "E38", "E39", "E46", "E52", "E53", "E83", "E85"];
+    private static readonly string[] Tabs = ["Identification", "Fault memory", "Line log"];
+
+    private readonly ModuleCatalog _catalog = ModuleCatalog.BuiltIn();
+    private readonly Dictionary<byte, ScanResult> _scan = new();
+    private readonly StringBuilder _log = new();
+    private IJSInProcessObjectReference? _serial;
+    private bool _serialSupported;
+    private IDiagnosticBackend? _backend;
+    private WebSerialKLine? _line;
+    private ModuleDefinition? _selected;
+    private string _chassis = "E39";
+    private string _tab = "Identification";
+    private string _status = "Start the demo car, or connect a cable.";
+    private string _identText = "";
+    private string _faultText = "";
+    private string? _lastRequest;
+    private string? _lastAnswer;
+    private bool _busy;
+
+    private IEnumerable<ModuleDefinition> Modules => _catalog.ForChassis(_chassis == "All" ? null : _chassis);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _serial = await WebSerialKLine.ModuleAsync(JS);
+        _serialSupported = _serial.Invoke<bool>("supported");
+    }
+
+    private Task StartDemoAsync() => Run(() =>
+    {
+        _backend = BackendFactory.Create(BackendKind.Demo, null, null, null, OnTrace);
+        _status = "Demo car connected: a made-up E39 with nine modules. Press Scan.";
+        return Task.CompletedTask;
+    });
+
+    private Task ConnectCableAsync() => Run(async () =>
+    {
+        var line = await WebSerialKLine.RequestAsync(_serial!);
+        if (line is null)
+        {
+            _status = "No port chosen.";
+            return;
+        }
+        _line = line;
+        var client = new Ds2Client(line, new Ds2Options());
+        client.Trace += OnTrace;
+        _backend = new Ds2Backend(client);
+        _status = $"Cable connected ({line.Name}). Run Test adapter first.";
+    });
+
+    private Task TestAdapterAsync() => Run(async () =>
+    {
+        var r = await AdapterProbe.RunAsync(_line!);
+        Log($"adapter test: sent {r.Sent} / received {r.Received}");
+        _status = $"{r.Kind}: {r.Explanation}";
+    });
+
+    private Task DisconnectAsync() => Run(() =>
+    {
+        _backend?.Dispose();
+        _backend = null;
+        _line = null;
+        _scan.Clear();
+        _status = "Disconnected.";
+        return Task.CompletedTask;
+    });
+
+    private Task ScanAsync() => Run(async () =>
+    {
+        _scan.Clear();
+        var modules = Modules.ToList();
+        foreach (var m in modules)
+        {
+            _status = $"Asking {m.Name} ({m.AddressText})…";
+            StateHasChanged();
+            _scan[m.Address] = await _backend!.ProbeAsync(m, CancellationToken.None);
+        }
+        _status = $"{_scan.Values.Count(r => r.State == ModuleState.Answered)} of {modules.Count} modules answered. Pick one.";
+        _selected ??= modules.FirstOrDefault(m => _scan.GetValueOrDefault(m.Address)?.State == ModuleState.Answered);
+    });
+
+    private Task IdentAsync() => Run(async () =>
+    {
+        _identText = ReportText.Ident(await _backend!.IdentAsync(_selected!, CancellationToken.None));
+        _tab = "Identification";
+        _status = $"{_selected!.Name}: identification read.";
+    });
+
+    private Task FaultsAsync() => Run(async () =>
+    {
+        var r = await _backend!.ReadFaultsAsync(_selected!, CancellationToken.None);
+        _faultText = ReportText.Faults(r);
+        _tab = "Fault memory";
+        _status = r.Decoded ? $"{_selected!.Name}: {r.Faults.Count} fault(s)." : $"{_selected!.Name}: fault memory read (raw bytes).";
+    });
+
+    private Task ClearAsync() => Run(async () =>
+    {
+        var ok = await JS.InvokeAsync<bool>("confirm",
+            $"Clear the fault memory of {_selected!.Name}?\n\nRead and note the faults first. Clearing repairs nothing; a fault that comes back is still there.");
+        if (!ok) return;
+        await _backend!.ClearFaultsAsync(_selected!, CancellationToken.None);
+        var r = await _backend.ReadFaultsAsync(_selected!, CancellationToken.None);
+        _faultText = ReportText.Faults(r);
+        _tab = "Fault memory";
+        _status = $"{_selected!.Name}: fault memory cleared and read again.";
+    });
+
+    /// <summary>One action at a time (one wire); errors go to the status line.</summary>
+    private async Task Run(Func<Task> action)
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            await action();
+        }
+        catch (Exception e) when (e is Ds2Exception or IOException or JSException or InvalidOperationException or ArgumentException)
+        {
+            _status = "Error: " + e.Message;
+            Log("! " + e.Message);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void OnTrace(string line)
+    {
+        if (line.StartsWith("→ ", StringComparison.Ordinal)) { _lastRequest = line[2..]; _lastAnswer = null; }
+        else if (line.StartsWith("← ", StringComparison.Ordinal)) _lastAnswer = line[2..];
+        Log(line);
+        StateHasChanged();
+    }
+
+    private void Log(string line)
+    {
+        if (_log.Length > 100_000) _log.Remove(0, 50_000);
+        _log.Append(DateTime.Now.ToString("HH:mm:ss.fff")).Append("  ").AppendLine(line);
+    }
+
+    private void Select(ModuleDefinition m)
+    {
+        _selected = m;
+        _identText = _faultText = "";
+    }
+
+    private void OnRowKey(KeyboardEventArgs e, ModuleDefinition m)
+    {
+        if (e.Key is "Enter" or " ") Select(m);
+    }
+
+    private string RowClass(ModuleDefinition m, ScanResult? scan)
+    {
+        var state = scan?.State switch
+        {
+            ModuleState.Answered => "answered",
+            ModuleState.NoAnswer => "silent",
+            ModuleState.Error => "error",
+            _ => "unscanned",
+        };
+        return _selected?.Address == m.Address ? $"{state} selected" : state;
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _backend?.Dispose();
+        return ValueTask.CompletedTask;
+    }
+}

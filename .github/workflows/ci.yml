@@ -30,6 +30,39 @@ jobs:
           dotnet run --project src/BmwDs2Scan.Cli -c Release --no-build -- scan --demo --chassis E39
           dotnet run --project src/BmwDs2Scan.Cli -c Release --no-build -- faults SRS --demo
 
+  web:
+    name: web version on GitHub Pages
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Publish the browser version
+        run: |
+          dotnet publish src/BmwDs2Scan.Web -c Release -o out/web
+          # served from https://<user>.github.io/BmwDs2Scan/
+          sed -i 's|<base href="/" />|<base href="/${{ github.event.repository.name }}/" />|' out/web/wwwroot/index.html
+          touch out/web/wwwroot/.nojekyll   # Jekyll would hide the _framework folder
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: out/web/wwwroot
+
+  pages:
+    needs: web
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
   package:
     name: packages (Windows with .prg support, Linux)
     needs: test
