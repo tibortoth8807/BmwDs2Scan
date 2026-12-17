@@ -33,9 +33,9 @@ public static class AdapterProbe
         var timeout = TimeSpan.FromMilliseconds(500);
         while (n < buffer.Length)
         {
-            var got = await line.ReadAsync(buffer.AsMemory(n), timeout, ct);
-            if (got == 0) break;
-            n += got;
+            var count = await line.ReadAsync(buffer.AsMemory(n), timeout, ct);
+            if (count == 0) break;
+            n += count;
             timeout = TimeSpan.FromMilliseconds(100);
         }
         var received = buffer.AsSpan(0, n).ToArray();
